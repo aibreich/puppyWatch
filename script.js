@@ -349,6 +349,66 @@ function ageNow(dog) {
   return Number(dog.age) + since;
 }
 
+/* ---------- Time of day ---------- */
+
+// The clock and time zone come from the device, and zones.js says roughly where
+// that zone is, so sunrise and sunset are close without asking for a location.
+function placeFromZone(now) {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const known = window.ZONES?.[zone];
+  if (known) return { lat: known[0], lon: known[1] };
+  // Unlisted zone: guess the longitude from its winter offset, and the hemisphere from daylight saving.
+  const january = -new Date(now.getFullYear(), 0, 1).getTimezoneOffset();
+  const july = -new Date(now.getFullYear(), 6, 1).getTimezoneOffset();
+  return { lat: Math.sign(july - january) * 40, lon: Math.min(january, july) / 4 };
+}
+
+// The standard sunrise equation. Good to a few minutes, which is plenty for a cartoon.
+function sunTimes(now, { lat, lon }) {
+  const rad = Math.PI / 180;
+  const DAY = 24 * HOUR;
+  const J2000 = Date.UTC(2000, 0, 1, 12);
+  const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12) - 0;
+  const n = Math.round((noon - J2000) / DAY + lon / 360) - lon / 360;
+  const M = (357.5291 + 0.98560028 * n) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad);
+  const L = (M + C + 282.9372) % 360;
+  const transit = J2000 + (n + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * L * rad)) * DAY;
+  const tilt = Math.asin(Math.sin(L * rad) * Math.sin(23.44 * rad));
+  const cos = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(tilt)) / (Math.cos(lat * rad) * Math.cos(tilt));
+  // Clamping gives polar places all day or all night.
+  const half = (Math.acos(Math.max(-1, Math.min(1, cos))) / (2 * Math.PI)) * DAY;
+  return { rise: transit - half, set: transit + half };
+}
+
+function skyAt(now) {
+  const { rise, set } = sunTimes(now, placeFromZone(now));
+  const t = now.getTime();
+  const sun = set > rise ? (t - rise) / (set - rise) : -1; // 0 at sunrise, 1 at sunset
+  let name = "night";
+  if (set - rise >= 24 * HOUR - MIN) name = "day";
+  else if (set - rise < MIN) name = "night";
+  else if (t > rise - 40 * MIN && t < rise + 60 * MIN) name = "dawn";
+  else if (t > set - 60 * MIN && t < set + 40 * MIN) name = "dusk";
+  else if (t > rise && t < set) name = "day";
+  return { name, sun };
+}
+
+const SKY_TOPS = { dawn: "#ffc2cf", day: "#a9cbff", dusk: "#b6a3f7", night: "#2b2357" };
+const prefersDark = matchMedia("(prefers-color-scheme: dark)");
+
+function renderSky() {
+  const { name, sun } = skyAt(new Date());
+  const p = Math.max(-0.15, Math.min(1.15, sun));
+  document.body.dataset.sky = name;
+  // The log goes dark at night, and whenever the device asks for dark.
+  document.documentElement.dataset.theme = name === "night" || prefersDark.matches ? "dark" : "light";
+  document.body.style.setProperty("--sun-x", p.toFixed(3));
+  const height = Math.sin(p * Math.PI);
+  document.body.style.setProperty("--sun-y", (Math.sign(height) * Math.abs(height) ** 0.7).toFixed(3)); // clears the fence sooner
+  $("themeColor").content = SKY_TOPS[name];
+}
+
 /* ---------- Drawing the page ---------- */
 
 function setText(id, text) {
@@ -467,6 +527,7 @@ function tally(entries) {
 
 // Runs every second, and only touches what changes with time.
 function tick() {
+  renderSky();
   checkAlerts();
   const id = state.current;
   const dog = state.dogs[id];
@@ -757,6 +818,7 @@ function init() {
     $("keysHelp").hidden = !e.target.checked;
   });
   document.addEventListener("keydown", onKey);
+  prefersDark.addEventListener("change", renderSky);
 
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });

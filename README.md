@@ -4,7 +4,7 @@ A potty timer and activity log for new puppy owners. I built it for my boxer, Ar
 
 **[Open the app](https://aideneichenour.com/puppyWatch/)**
 
-![Puppy Watch on a wide screen: a cartoon boxer asleep in a yard, 42 minutes until the next trip outside, and the day's log](docs/screenshot.png)
+![Puppy Watch on a wide screen: a cartoon boxer asleep in a sunny yard, 42 minutes until the next trip outside, and the day's log](docs/screenshot.png)
 
 ## What it does
 
@@ -14,7 +14,7 @@ A potty timer and activity log for new puppy owners. I built it for my boxer, Ar
 - **Handles more than one dog.** Each has its own timer, log, coat and ears.
 - **Sends an alert** when it's time, if you turn alerts on.
 - **Works offline** and can be installed to a home screen.
-- **Goes dark** when your device does, for the 3am trips.
+- **Matches the time of day.** The sun rises, crosses the yard and sets when it does where you are, and the app goes dark at night for the 3am trips.
 
 You can also pet the dog.
 
@@ -35,10 +35,13 @@ Plain HTML, CSS and JavaScript, with no build step or dependencies.
 | --- | --- |
 | `index.html` | The page, the dog drawing and the icons |
 | `styles.css` | Layout, colors, and how the dog looks in each mood |
-| `script.js` | Timer, log, dogs and alerts |
+| `script.js` | Timer, log, dogs, alerts and the time of day |
+| `zones.js` | Where each time zone is, for sunrise and sunset |
 | `sw.js` | Offline support |
 
 The timer saves when it started, not how much is left, and works out the rest from the clock. That keeps it right through refreshes, sleeping phones and slowed-down background tabs.
+
+Sunrise and sunset are worked out on the device from its clock and time zone, using the main city in that zone. The app never asks for a location. Animations stay off if your device asks for reduced motion.
 
 To run it locally, serve the folder (for example `python3 -m http.server`) and open the address it prints. Opening `index.html` directly works too, but without offline support.
 

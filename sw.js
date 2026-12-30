@@ -6,6 +6,7 @@ const CACHE = "puppy-watch-v1";
 const FILES = [
   "./",
   "styles.css",
+  "zones.js",
   "script.js",
   "favicon.svg",
   "manifest.webmanifest",
