@@ -1,137 +1,47 @@
-# 🐕 Puppy Watch
+# Puppy Watch
 
-A beautiful and functional web application to help you keep track of your puppy's potty schedule and daily activities.
+A potty timer and activity log for new puppy owners. I built it for my boxer, Arya.
 
-## How to Use
+**[Open the app](https://aideneichenour.com/puppyWatch/)**
 
-### Getting Started
+![Puppy Watch on a wide screen: a cartoon boxer asleep in a yard, 42 minutes until the next trip outside, and the day's log](docs/screenshot.png)
 
-1. Open https://aibreich.github.io/puppyWatch/ in your web browser
-2. Allow notifications when prompted (optional but recommended)
-3. Fill in your dog's information and click "Save Information"
+## What it does
 
-### Using the Timer
+- **Counts down to the next trip outside.** Tap **Log potty break** and the timer restarts, anywhere from every 30 minutes to every 4 hours.
+- **Shows how things stand at a glance.** The dog naps, then watches the ball roll closer, then sits up. When time's up it brings you the leash.
+- **Logs walks, meals, treats and accidents** in one tap. Undo a mistake, or open an entry to change its time or add a note.
+- **Handles more than one dog.** Each has its own timer, log, coat and ears.
+- **Sends an alert** when it's time, if you turn alerts on.
+- **Works offline** and can be installed to a home screen.
+- **Goes dark** when your device does, for the 3am trips.
 
-- **Start Timer**: Click "Start Timer" to begin the 1-hour countdown
-- **Pause/Resume**: Use the pause button to temporarily stop the timer
-- **Reset**: Click "Reset" to return to 1:00:00
-- **Timer Complete**: When the timer reaches 0:00:00, you'll get a notification and the timer will automatically log a potty break
+You can also pet the dog.
 
-### Logging Activities
+### Keyboard shortcuts
 
-- **Potty Break**: Logs the activity and automatically resets/restarts the timer
-- **Walk**: Records walk activities
-- **Feeding**: Tracks feeding times
-- All activities are saved with timestamps and displayed in the activity log
+<kbd>P</kbd> potty, <kbd>W</kbd> walk, <kbd>M</kbd> meal, <kbd>T</kbd> treat, <kbd>A</kbd> accident. They can be switched off below the log.
 
-### Keyboard Shortcuts
+## Good to know
 
-- **Ctrl/Cmd + Space**: Start/Pause timer
-- **Ctrl/Cmd + R**: Reset timer
-- **Ctrl/Cmd + P**: Log potty break
+- Everything is saved in your browser with localStorage. There is no account, server or tracking. Clearing your browser data clears the log.
+- Alerts need the page to be open. Phones may hold an alert until you come back to it, because there is no server to send one.
 
-## Technical Details
+## How it's built
 
-### Browser Compatibility
+Plain HTML, CSS and JavaScript, with no build step or dependencies.
 
-- Modern browsers with ES6+ support
-- Local Storage for data persistence
-- Web Notifications API (optional)
+| File | What's in it |
+| --- | --- |
+| `index.html` | The page, the dog drawing and the icons |
+| `styles.css` | Layout, colors, and how the dog looks in each mood |
+| `script.js` | Timer, log, dogs and alerts |
+| `sw.js` | Offline support |
 
-### Data Storage
+The timer saves when it started, not how much is left, and works out the rest from the clock. That keeps it right through refreshes, sleeping phones and slowed-down background tabs.
 
-- All data is stored locally in the browser
-- No server required - works completely offline
-- Data persists between browser sessions
+To run it locally, serve the folder (for example `python3 -m http.server`) and open the address it prints. Opening `index.html` directly works too, but without offline support.
 
-## Features
+## Fonts
 
-### ⏰ Potty Timer
-
-- **1-hour countdown timer** for potty breaks
-- **Pause/Resume** functionality
-- **Visual progress bar** showing timer progress
-- **Automatic notifications** when timer completes
-- **Auto-restart** when potty break is logged
-
-### 📝 Dog Information Tracking
-
-- Store your dog's **name**, **breed**, and **age**
-- Track **last potty time**
-- **Local storage** - your data persists between sessions
-- **Easy form** for quick updates
-
-### 📊 Activity Logging
-
-- **Log potty breaks**, **walks**, and **feedings**
-- **Timestamped entries** with full date/time
-- **Scrollable activity history** (last 50 activities)
-- **Automatic timer reset** when potty break is logged
-
-### 🎨 Modern UI/UX
-
-- **Responsive design** - works on desktop and mobile
-- **Beautiful gradient background**
-- **Smooth animations** and hover effects
-- **Clean, intuitive interface**
-- **Toast notifications** for user feedback
-
-### File Structure
-
-```
-puppyWatch/
-├── index.html      # Main HTML structure
-├── styles.css      # Modern CSS styling
-├── script.js       # JavaScript functionality
-└── README.md       # This file
-```
-
-## Installation
-
-1. Download or clone the files to your computer
-2. Open `index.html` in any modern web browser
-3. No additional setup required!
-
-## Customization
-
-### Changing Timer Duration
-
-To modify the timer duration, edit the `timerDuration` property in `script.js`:
-
-```javascript
-this.timerDuration = 60 * 60 * 1000; // 1 hour in milliseconds
-```
-
-### Adding New Activity Types
-
-To add new activity types, modify the HTML and JavaScript:
-
-1. Add a new button in `index.html`
-2. Add an event listener in `script.js`
-3. The activity logging system will handle the rest automatically
-
-## Browser Notifications
-
-The app will request permission to show notifications when you first load it. If granted, you'll receive desktop notifications when:
-
-- The potty timer completes
-- Activities are logged successfully
-
-## Mobile Usage
-
-The application is fully responsive and works great on mobile devices:
-
-- Touch-friendly buttons
-- Optimized layout for small screens
-- All features work on mobile browsers
-
-## Privacy
-
-- All data is stored locally on your device
-- No data is sent to external servers
-- No tracking or analytics
-- Your puppy's information stays private
-
----
-
-**Made with ❤️ for puppy parents everywhere!**
+[Bagel Fat One](https://github.com/JAMO-TYPEFACE/BagelFat) and [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), both under the SIL Open Font License. The licenses are in `fonts/`.

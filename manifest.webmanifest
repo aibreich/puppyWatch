@@ -1,0 +1,15 @@
+{
+  "name": "Puppy Watch",
+  "short_name": "Puppy Watch",
+  "description": "A potty timer and activity log for new puppy owners.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#b9afff",
+  "theme_color": "#b9afff",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
