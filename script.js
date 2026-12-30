@@ -1,671 +1,835 @@
-class PuppyWatch {
-  constructor() {
-    this.timerDuration = 60 * 60 * 1000; // 1 hour in milliseconds
-    this.timeLeft = this.timerDuration;
-    this.timerInterval = null;
-    this.isRunning = false;
-    this.isPaused = false;
-    this.dogs = {}; // Store multiple dogs
-    this.currentDogId = null; // Currently selected dog
-    this.activitiesByDog = {}; // dogId -> activity[]
-    this.lastResetByDog = {}; // dogId -> ISO datetime
+"use strict";
 
-    this.initializeElements();
-    this.loadData();
-    this.setupEventListeners();
-    this.updateTimerDisplay();
-    this.updateTimerSetting();
-    this.updateDogSelector();
+/* Puppy Watch
+ *
+ * The countdown is never "counted". Each dog has a start time, and everything on
+ * screen is worked out from the clock, so throttled background tabs, sleeping
+ * phones and page refreshes can't make it drift.
+ */
+
+const MIN = 60 * 1000;
+const HOUR = 60 * MIN;
+const STALE_AFTER = 12 * HOUR; // this late, assume the app was put down, not the dog
+const SNOOZE = 10 * MIN;
+const MAX_ENTRIES = 1000; // per dog
+
+const KEYS = {
+  dogs: "puppyWatch_dogs",
+  current: "puppyWatch_currentDogId",
+  activities: "puppyWatch_activitiesByDog",
+  timers: "puppyWatch_timersByDog",
+  alerts: "puppyWatch_alerts",
+  shortcuts: "puppyWatch_shortcuts",
+  oldDuration: "puppyWatch_timerDuration", // one shared setting in the first version
+};
+
+// The keys are what is saved, and match the first version's logs.
+const TYPES = {
+  "Potty Break": { label: "Potty break", many: ["potty break", "potty breaks"], icon: "potty", key: "p", potty: true },
+  Walk: { label: "Walk", many: ["walk", "walks"], icon: "walk", key: "w" },
+  Feeding: { label: "Meal", many: ["meal", "meals"], icon: "meal", key: "m" },
+  Treat: { label: "Treat", many: ["treat", "treats"], icon: "treat", key: "t" },
+  Accident: { label: "Accident", many: ["accident", "accidents"], icon: "accident", key: "a", potty: true },
+};
+
+const INTERVALS = [30, 45, 60, 90, 120, 180, 240];
+const COATS = { fawn: "Fawn", brindle: "Brindle", chocolate: "Chocolate", black: "Black", golden: "Golden", grey: "Grey", white: "White" };
+const PET_LINES = ["Boof.", "Wiggle wiggle.", "Again, please.", "Is that a treat?", "Left ear next."];
+
+const $ = (id) => document.getElementById(id);
+
+/* ---------- Saved data ---------- */
+
+function read(key, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    return value && typeof value === "object" ? value : fallback;
+  } catch {
+    return fallback;
   }
+}
 
-  initializeElements() {
-    // Timer elements
-    this.timeLeftElement = document.getElementById("timeLeft");
-    this.timerStatusElement = document.getElementById("timerStatus");
-    this.startTimerBtn = document.getElementById("startTimer");
-    this.resetTimerBtn = document.getElementById("resetTimer");
-    this.pauseTimerBtn = document.getElementById("pauseTimer");
-    this.progressFillElement = document.getElementById("progressFill");
-    this.jumpingDogElement = document.getElementById("jumpingDog");
+function readText(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
 
-    // Dog info elements
-    this.dogSelector = document.getElementById("dogSelector");
-    this.dogNameInput = document.getElementById("dogName");
-    this.dogBreedInput = document.getElementById("dogBreed");
-    this.dogAgeInput = document.getElementById("dogAge");
-    this.lastPottyInput = document.getElementById("lastPotty");
-    this.saveDogInfoBtn = document.getElementById("saveDogInfo");
-    this.deleteDogInfoBtn = document.getElementById("deleteDogInfo");
+function writeText(key, value) {
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
+}
 
-    // Activity elements
-    this.logPottyBtn = document.getElementById("logPotty");
-    this.logWalkBtn = document.getElementById("logWalk");
-    this.logFeedingBtn = document.getElementById("logFeeding");
-    this.logTreatBtn = document.getElementById("logTreat");
-    this.activityListElement = document.getElementById("activityList");
-    this.activityMetaElement = document.getElementById("activityMeta");
-    this.clearActivitiesBtn = document.getElementById("clearActivities");
+let state;
 
-    // Hamburger menu elements
-    this.hamburgerMenu = document.getElementById("hamburgerMenu");
-    this.hamburgerBtn = document.getElementById("hamburgerBtn");
-    this.closeMenuBtn = document.getElementById("closeMenu");
-    this.menuOverlay = document.getElementById("menuOverlay");
+function load() {
+  state = {
+    dogs: read(KEYS.dogs, {}),
+    activities: read(KEYS.activities, {}),
+    timers: read(KEYS.timers, {}),
+    current: readText(KEYS.current),
+  };
+  if (!state.dogs[state.current]) state.current = Object.keys(state.dogs)[0] || null;
 
-    // Timer settings elements
-    this.timerDurationSelect = document.getElementById("timerDuration");
-    this.currentTimerSetting = document.getElementById("currentTimerSetting");
-    this.timerSettingsBtn = document.getElementById("timerSettingsBtn");
-    this.timerSettingsPanel = document.getElementById("timerSettingsPanel");
-    this.closeTimerSettings = document.getElementById("closeTimerSettings");
-  }
-
-  setupEventListeners() {
-    // Timer controls
-    this.startTimerBtn.addEventListener("click", () => this.startTimer());
-    this.resetTimerBtn.addEventListener("click", () => this.resetTimer());
-    this.pauseTimerBtn.addEventListener("click", () => this.pauseTimer());
-
-    // Dog info
-    this.saveDogInfoBtn.addEventListener("click", () => this.saveDogInfo());
-    this.deleteDogInfoBtn.addEventListener("click", () => this.deleteDogInfo());
-    this.dogSelector.addEventListener("change", () => this.selectDog());
-
-    // Activity logging
-    this.logPottyBtn.addEventListener("click", () =>
-      this.logActivity("Potty Break")
-    );
-    this.logWalkBtn.addEventListener("click", () => this.logActivity("Walk"));
-    this.logFeedingBtn.addEventListener("click", () =>
-      this.logActivity("Feeding")
-    );
-    this.logTreatBtn.addEventListener("click", () => this.logActivity("Treat"));
-    this.clearActivitiesBtn.addEventListener("click", () =>
-      this.clearActivities()
-    );
-
-    // Hamburger menu
-    this.hamburgerBtn.addEventListener("click", () => this.openMenu());
-    this.closeMenuBtn.addEventListener("click", () => this.closeMenu());
-    this.menuOverlay.addEventListener("click", () => this.closeMenu());
-
-    // Timer duration selector
-    this.timerDurationSelect.addEventListener("change", () =>
-      this.changeTimerDuration()
-    );
-
-    // Timer settings panel
-    this.timerSettingsBtn.addEventListener("click", () =>
-      this.toggleTimerSettings()
-    );
-    this.closeTimerSettings.addEventListener("click", () =>
-      this.hideTimerSettings()
-    );
-  }
-
-  startTimer() {
-    if (!this.isRunning) {
-      this.isRunning = true;
-      this.isPaused = false;
-      this.startTimerBtn.style.display = "none";
-      this.pauseTimerBtn.style.display = "inline-block";
-      this.timerStatusElement.textContent = "Timer running...";
-
-      this.timerInterval = setInterval(() => {
-        this.timeLeft -= 1000;
-        this.updateTimerDisplay();
-
-        if (this.timeLeft <= 0) {
-          this.timerComplete();
-        }
-      }, 1000);
+  const oldMinutes = parseInt(readText(KEYS.oldDuration), 10);
+  for (const [id, dog] of Object.entries(state.dogs)) {
+    if (!dog.interval) dog.interval = INTERVALS.includes(oldMinutes) ? oldMinutes : 60;
+    // First visit since the old version: pick up from its "last potty time" or log.
+    if (!(id in state.timers)) {
+      const last = lastPotty(id);
+      const typed = Date.parse(dog.lastPotty);
+      if (typed <= Date.now() && !(last && Date.parse(last.timestamp) >= typed)) state.timers[id] = { start: typed };
+      else state.timers[id] = last ? { start: Date.parse(last.timestamp), entryId: last.id } : null;
     }
   }
+}
 
-  pauseTimer() {
-    if (this.isRunning) {
-      this.isRunning = false;
-      this.isPaused = true;
-      this.startTimerBtn.style.display = "inline-block";
-      this.pauseTimerBtn.style.display = "none";
-      this.timerStatusElement.textContent = "Timer paused";
-      clearInterval(this.timerInterval);
+function save() {
+  const ok = [
+    writeText(KEYS.dogs, JSON.stringify(state.dogs)),
+    writeText(KEYS.activities, JSON.stringify(state.activities)),
+    writeText(KEYS.timers, JSON.stringify(state.timers)),
+    writeText(KEYS.current, state.current || ""),
+  ].every(Boolean);
+  if (!ok) toast("This browser isn't letting Puppy Watch save. Check that you're not in a private window.");
+}
+
+const snapshot = () => JSON.stringify(state);
+function restore(shot) {
+  state = JSON.parse(shot);
+  save();
+  render();
+}
+
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const entriesFor = (id) => state.activities[id] || [];
+const sortEntries = (list) => list.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+
+function lastPotty(id) {
+  return entriesFor(id)
+    .filter((e) => TYPES[e.type]?.potty && Date.parse(e.timestamp) <= Date.now())
+    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+}
+
+/* ---------- Timer ---------- */
+
+function timerFor(id, now = Date.now()) {
+  const timer = state.timers[id];
+  if (!timer) return { status: "idle" };
+  const at = timer.pausedAt || now;
+  const due = timer.snoozedTo || timer.start + state.dogs[id].interval * MIN;
+  const left = due - at;
+  const progress = Math.min(1, Math.max(0, (at - timer.start) / Math.max(1, due - timer.start)));
+  if (timer.pausedAt) return { status: "paused", left, due, progress };
+  if (left < -STALE_AFTER) return { status: "idle", stale: true };
+  if (left <= 0) return { status: "due", left, due, progress: 1 };
+  return { status: "running", left, due, progress };
+}
+
+function moodFor(timer) {
+  if (timer.status === "paused") return "asleep";
+  if (timer.status !== "running") return timer.status;
+  if (timer.progress < 0.5) return "asleep";
+  return timer.progress < 0.85 ? "watching" : "ready";
+}
+
+// Point the timer at the latest potty break in the log.
+function followLog(id) {
+  const last = lastPotty(id);
+  state.timers[id] = last ? { start: Date.parse(last.timestamp), entryId: last.id } : null;
+}
+
+function togglePause() {
+  const id = state.current;
+  const timer = state.timers[id];
+  const now = Date.now();
+  if (timerFor(id).status === "idle") {
+    state.timers[id] = { start: now };
+  } else if (timer.pausedAt) {
+    const gap = now - timer.pausedAt;
+    timer.start += gap;
+    if (timer.snoozedTo) timer.snoozedTo += gap;
+    delete timer.pausedAt;
+  } else {
+    timer.pausedAt = now;
+  }
+  save();
+  render();
+}
+
+function snooze() {
+  const timer = state.timers[state.current];
+  if (!timer) return;
+  timer.snoozedTo = Date.now() + SNOOZE;
+  timer.alerted = false;
+  save();
+  render();
+  $("toggleBtn").focus();
+}
+
+/* ---------- Log ---------- */
+
+function logActivity(type) {
+  const id = state.current;
+  if (!id) return;
+  const before = snapshot();
+  const entry = { id: newId(), dogId: id, dogName: state.dogs[id].name, type, timestamp: new Date().toISOString() };
+  state.activities[id] = sortEntries([entry, ...entriesFor(id)]).slice(0, MAX_ENTRIES);
+  if (TYPES[type].potty) followLog(id);
+  save();
+  render();
+  if (type !== "Accident") cheer();
+  toast(`${TYPES[type].label} logged at ${clock(new Date())}.`, [
+    ["Undo", () => restore(before)],
+    ["Change time", () => openEntry(entry.id)],
+  ]);
+}
+
+let editing = null;
+
+function openEntry(entryId) {
+  const entry = entriesFor(state.current).find((e) => e.id === entryId);
+  if (!entry) return;
+  editing = { dogId: state.current, entryId };
+  $("entryType").value = entry.type;
+  $("entryTime").value = toLocalInput(new Date(entry.timestamp));
+  $("entryNote").value = entry.note || "";
+  $("timeError").textContent = "";
+  hideToast();
+  $("entryDialog").showModal();
+}
+
+function saveEntry(event) {
+  event.preventDefault();
+  const { dogId, entryId } = editing;
+  const entry = entriesFor(dogId).find((e) => e.id === entryId);
+  if (!entry) return $("entryDialog").close(); // removed in another tab
+  const time = new Date($("entryTime").value);
+  if (isNaN(time) || time > new Date()) {
+    $("timeError").textContent = isNaN(time) ? "Pick a date and time." : "Pick a time that isn't in the future.";
+    $("entryTime").focus();
+    return;
+  }
+  const latestBefore = potKey(dogId);
+  // The field only holds minutes, so leave the seconds alone unless it changed.
+  if (toLocalInput(new Date(entry.timestamp)) !== $("entryTime").value) entry.timestamp = time.toISOString();
+  entry.type = $("entryType").value;
+  entry.note = $("entryNote").value.trim();
+  sortEntries(entriesFor(dogId));
+  if (potKey(dogId) !== latestBefore) followLog(dogId);
+  save();
+  $("entryDialog").close();
+  render();
+}
+
+function deleteEntry() {
+  const { dogId, entryId } = editing;
+  const before = snapshot();
+  const latestBefore = potKey(dogId);
+  state.activities[dogId] = entriesFor(dogId).filter((e) => e.id !== entryId);
+  if (potKey(dogId) !== latestBefore) followLog(dogId);
+  save();
+  $("entryDialog").close();
+  render();
+  toast("Entry deleted.", [["Undo", () => restore(before)]]);
+}
+
+// Changes only when an edit affects the latest potty break.
+function potKey(dogId) {
+  const last = lastPotty(dogId);
+  return last ? last.id + last.timestamp : "";
+}
+
+/* ---------- Dogs ---------- */
+
+let formDogId = null;
+const isFirstRun = () => Object.keys(state.dogs).length === 0;
+
+function openDogForm(id) {
+  formDogId = id;
+  const dog = id ? state.dogs[id] : {};
+  $("dogFormTitle").textContent = id ? `Edit ${dog.name}` : isFirstRun() ? "Who are we watching?" : "Add a dog";
+  $("dogSubmit").textContent = id ? "Save" : isFirstRun() ? "Start watching" : "Add dog";
+  $("dogName").value = dog.name || "";
+  $("dogBreed").value = dog.breed || "";
+  $("dogAge").value = id ? ageNow(dog) : "";
+  $("lastWent").value = "";
+  document.querySelector(`[name=coat][value=${coatOf(dog)}]`).checked = true;
+  document.querySelector(`[name=ears][value=${earsOf(dog)}]`).checked = true;
+  $("nameError").textContent = "";
+  $("lastWentField").hidden = !!id;
+  $("extraFields").hidden = isFirstRun();
+  $("dogCancel").hidden = isFirstRun();
+  $("dogDelete").hidden = !id;
+  $("dogDelete").textContent = "Delete";
+  delete $("dogDelete").dataset.armed;
+
+  if (isFirstRun()) {
+    $("formHost").append($("dogForm"));
+  } else {
+    $("dogDialog").append($("dogForm"));
+    hideToast();
+    if (!$("dogDialog").open) $("dogDialog").showModal();
+  }
+}
+
+function saveDog(event) {
+  event.preventDefault();
+  const name = $("dogName").value.trim();
+  if (!name) {
+    $("nameError").textContent = "Your dog needs a name.";
+    $("dogName").focus();
+    return;
+  }
+  const id = formDogId || newId();
+  const old = state.dogs[id] || { interval: 60 };
+  const age = $("dogAge").value;
+  const dog = {
+    ...old,
+    name,
+    breed: $("dogBreed").value.trim(),
+    coat: document.querySelector("[name=coat]:checked").value,
+    ears: document.querySelector("[name=ears]:checked").value,
+  };
+  if (age !== String(ageNow(old))) {
+    dog.age = age;
+    dog.ageSetAt = Date.now();
+  }
+  state.dogs[id] = dog;
+  if (!formDogId) {
+    state.timers[id] = null;
+    const ago = $("lastWent").value;
+    if (ago !== "") {
+      const when = Date.now() - ago * MIN;
+      state.activities[id] = [{ id: newId(), dogId: id, dogName: name, type: "Potty Break", timestamp: new Date(when).toISOString() }];
+      followLog(id);
     }
   }
+  state.current = id;
+  save();
+  closeDogForm();
+  render();
+}
 
-  resetTimer() {
-    this.isRunning = false;
-    this.isPaused = false;
-    this.timeLeft = this.timerDuration;
-    this.startTimerBtn.style.display = "inline-block";
-    this.pauseTimerBtn.style.display = "none";
-    this.timerStatusElement.textContent = "Ready to start";
-    this.timeLeftElement.classList.remove("timer-complete");
-    clearInterval(this.timerInterval);
-
-    // Reset the dog emoji
-    if (this.jumpingDogElement) {
-      this.jumpingDogElement.textContent = "🐕";
-      this.jumpingDogElement.style.animation = "none";
-    }
-
-    this.updateTimerDisplay();
+function deleteDog() {
+  const button = $("dogDelete");
+  const dog = state.dogs[formDogId];
+  if (!dog) return closeDogForm();
+  if (!button.dataset.armed) {
+    button.dataset.armed = "yes";
+    button.textContent = `Yes, delete ${dog.name} and their log`;
+    return;
   }
+  const before = snapshot();
+  delete state.dogs[formDogId];
+  delete state.activities[formDogId];
+  delete state.timers[formDogId];
+  state.current = Object.keys(state.dogs)[0] || null;
+  save();
+  closeDogForm();
+  render();
+  toast(`${dog.name} was deleted.`, [["Undo", () => restore(before)]]);
+}
 
-  timerComplete() {
-    clearInterval(this.timerInterval);
-    this.isRunning = false;
-    this.timeLeft = 0;
-    this.timerStatusElement.textContent = "Time for potty break! 🐕";
-    this.timeLeftElement.classList.add("timer-complete");
-    this.startTimerBtn.style.display = "inline-block";
-    this.pauseTimerBtn.style.display = "none";
+function closeDogForm() {
+  if ($("dogDialog").open) $("dogDialog").close();
+  renderDogLook();
+}
 
-    // Make the dog emoji excited when timer completes
-    if (this.jumpingDogElement) {
-      this.jumpingDogElement.style.animation = "jump 0.4s infinite alternate";
-      this.jumpingDogElement.textContent = "🐕💨";
-    }
+function selectDog(id) {
+  state.current = id;
+  save();
+  render();
+}
 
-    // Show notification if supported
-    if ("Notification" in window && Notification.permission === "granted") {
-      new Notification("Puppy Watch", {
-        body: "Time for a potty break!",
-        icon: "🐕",
-      });
-    }
+const coatOf = (dog) => (dog?.coat in COATS ? dog.coat : "fawn");
+const earsOf = (dog) => (dog?.ears === "pointy" ? "pointy" : "floppy");
 
-    // Auto-log potty break
-    this.logActivity("Potty Break");
-  }
+// Ages are saved in months, so keep them growing.
+function ageNow(dog) {
+  if (!dog.age) return dog.age === 0 ? 0 : "";
+  const since = dog.ageSetAt ? Math.floor((Date.now() - dog.ageSetAt) / (30.44 * 24 * HOUR)) : 0;
+  return Number(dog.age) + since;
+}
 
-  updateTimerDisplay() {
-    const hours = Math.floor(this.timeLeft / (1000 * 60 * 60));
-    const minutes = Math.floor(
-      (this.timeLeft % (1000 * 60 * 60)) / (1000 * 60)
-    );
-    const seconds = Math.floor((this.timeLeft % (1000 * 60)) / 1000);
+/* ---------- Time of day ---------- */
 
-    this.timeLeftElement.textContent = `${hours
-      .toString()
-      .padStart(2, "0")}:${minutes.toString().padStart(2, "0")}:${seconds
-      .toString()
-      .padStart(2, "0")}`;
+// The clock and time zone come from the device, and zones.js says roughly where
+// that zone is, so sunrise and sunset are close without asking for a location.
+function placeFromZone(now) {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const known = window.ZONES?.[zone];
+  if (known) return { lat: known[0], lon: known[1] };
+  // Unlisted zone: guess the longitude from its winter offset, and the hemisphere from daylight saving.
+  const january = -new Date(now.getFullYear(), 0, 1).getTimezoneOffset();
+  const july = -new Date(now.getFullYear(), 6, 1).getTimezoneOffset();
+  return { lat: Math.sign(july - january) * 40, lon: Math.min(january, july) / 4 };
+}
 
-    // Update progress bar
-    const progress =
-      ((this.timerDuration - this.timeLeft) / this.timerDuration) * 100;
-    this.progressFillElement.style.width = `${progress}%`;
+// The standard sunrise equation. Good to a few minutes, which is plenty for a cartoon.
+function sunTimes(now, { lat, lon }) {
+  const rad = Math.PI / 180;
+  const DAY = 24 * HOUR;
+  const J2000 = Date.UTC(2000, 0, 1, 12);
+  const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12) - 0;
+  const n = Math.round((noon - J2000) / DAY + lon / 360) - lon / 360;
+  const M = (357.5291 + 0.98560028 * n) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad);
+  const L = (M + C + 282.9372) % 360;
+  const transit = J2000 + (n + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * L * rad)) * DAY;
+  const tilt = Math.asin(Math.sin(L * rad) * Math.sin(23.44 * rad));
+  const cos = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * Math.sin(tilt)) / (Math.cos(lat * rad) * Math.cos(tilt));
+  // Clamping gives polar places all day or all night.
+  const half = (Math.acos(Math.max(-1, Math.min(1, cos))) / (2 * Math.PI)) * DAY;
+  return { rise: transit - half, set: transit + half };
+}
 
-    // Update jumping dog position
-    this.updateJumpingDogPosition(progress);
-  }
+function skyAt(now) {
+  const { rise, set } = sunTimes(now, placeFromZone(now));
+  const t = now.getTime();
+  const sun = set > rise ? (t - rise) / (set - rise) : -1; // 0 at sunrise, 1 at sunset
+  let name = "night";
+  if (set - rise >= 24 * HOUR - MIN) name = "day";
+  else if (set - rise < MIN) name = "night";
+  else if (t > rise - 40 * MIN && t < rise + 60 * MIN) name = "dawn";
+  else if (t > set - 60 * MIN && t < set + 40 * MIN) name = "dusk";
+  else if (t > rise && t < set) name = "day";
+  return { name, sun };
+}
 
-  saveDogInfo() {
-    const dogName = this.dogNameInput.value.trim();
-    if (!dogName) {
-      this.showNotification("Please enter a dog name", "warning");
-      return;
-    }
+const SKY_TOPS = { dawn: "#ffc2cf", day: "#a9cbff", dusk: "#b6a3f7", night: "#2b2357" };
+const prefersDark = matchMedia("(prefers-color-scheme: dark)");
 
-    const dogInfo = {
-      name: dogName,
-      breed: this.dogBreedInput.value,
-      age: this.dogAgeInput.value,
-      lastPotty: this.lastPottyInput.value,
-    };
+function renderSky() {
+  const { name, sun } = skyAt(new Date());
+  const p = Math.max(-0.15, Math.min(1.15, sun));
+  document.body.dataset.sky = name;
+  // The log goes dark at night, and whenever the device asks for dark.
+  document.documentElement.dataset.theme = name === "night" || prefersDark.matches ? "dark" : "light";
+  document.body.style.setProperty("--sun-x", p.toFixed(3));
+  const height = Math.sin(p * Math.PI);
+  document.body.style.setProperty("--sun-y", (Math.sign(height) * Math.abs(height) ** 0.7).toFixed(3)); // clears the fence sooner
+  $("themeColor").content = SKY_TOPS[name];
+}
 
-    // If no current dog is selected, create a new one
-    if (!this.currentDogId) {
-      this.currentDogId = Date.now().toString();
-    }
+/* ---------- Drawing the page ---------- */
 
-    this.dogs[this.currentDogId] = dogInfo;
-    localStorage.setItem("puppyWatch_dogs", JSON.stringify(this.dogs));
-    localStorage.setItem("puppyWatch_currentDogId", this.currentDogId);
+function setText(id, text) {
+  if ($(id).textContent !== text) $(id).textContent = text;
+}
 
-    this.updateDogSelector();
-    this.updateActivityList();
-    this.showNotification("Dog information saved successfully!", "success");
-  }
+function make(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
 
-  deleteDogInfo() {
-    if (!this.currentDogId) return;
+function icon(name) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  const use = document.createElementNS(NS, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(use);
+  return svg;
+}
 
-    if (
-      confirm(
-        `Are you sure you want to delete ${this.dogs[this.currentDogId].name}?`
-      )
-    ) {
-      delete this.dogs[this.currentDogId];
-      localStorage.setItem("puppyWatch_dogs", JSON.stringify(this.dogs));
+function render() {
+  const first = isFirstRun();
+  document.body.dataset.firstRun = first;
+  $("actions").hidden = first;
+  $("controls").hidden = first;
+  $("log").hidden = first;
+  $("panelTitle").hidden = first;
+  if (first) openDogForm(null);
+  else if ($("formHost").contains($("dogForm"))) $("dogDialog").append($("dogForm"));
 
-      // Select first available dog or clear form
-      const dogIds = Object.keys(this.dogs);
-      if (dogIds.length > 0) {
-        this.currentDogId = dogIds[0];
-        localStorage.setItem("puppyWatch_currentDogId", this.currentDogId);
-      } else {
-        this.currentDogId = null;
-        localStorage.removeItem("puppyWatch_currentDogId");
-        this.clearDogForm();
+  renderDogs();
+  renderDogLook();
+  renderLog();
+  renderAlerts();
+  if (!first) $("intervalSelect").value = state.dogs[state.current].interval;
+  tick();
+}
+
+function renderDogs() {
+  const focused = document.activeElement?.dataset?.dog;
+  $("dogs").replaceChildren(
+    ...Object.entries(state.dogs).map(([id, dog]) => {
+      const current = id === state.current;
+      const button = make("button", { type: "button", className: "dog-tab" }, dog.name);
+      button.dataset.dog = id;
+      if (current) {
+        button.setAttribute("aria-current", "true");
+        button.setAttribute("aria-label", `${dog.name}, edit details`);
+        button.append(icon("edit"));
       }
+      button.addEventListener("click", () => (current ? openDogForm(id) : selectDog(id)));
+      return button;
+    }),
+    ...(isFirstRun() ? [] : [addDogButton()])
+  );
+  if (focused) document.querySelector(`[data-dog="${CSS.escape(focused)}"]`)?.focus();
+}
 
-      this.updateDogSelector();
-      this.loadCurrentDogInfo();
-      this.updateActivityList();
-      this.showNotification("Dog deleted successfully!", "success");
-    }
+function addDogButton() {
+  const button = make("button", { type: "button", className: "dog-tab dog-add" }, "Add dog");
+  button.addEventListener("click", () => openDogForm(null));
+  return button;
+}
+
+function renderDogLook(preview) {
+  const dog = preview || state.dogs[state.current];
+  document.body.dataset.coat = coatOf(dog);
+  document.body.dataset.ears = earsOf(dog);
+  $("tagLetter").textContent = [...(dog?.name || "")][0]?.toUpperCase() || "";
+  $("petBtn").setAttribute("aria-label", dog?.name ? `Pet ${dog.name}` : "Pet the dog");
+}
+
+function renderLog() {
+  const list = entriesFor(state.current);
+  if (!list.length) {
+    $("log").replaceChildren(make("p", { className: "empty" }, "Nothing logged yet. Tap a button after each trip outside, walk or meal and it shows up here."));
+    return;
   }
+  const days = new Map();
+  for (const entry of list) {
+    const day = new Date(entry.timestamp).toDateString();
+    days.set(day, [...(days.get(day) || []), entry]);
+  }
+  $("log").replaceChildren(
+    ...[...days].map(([day, entries]) =>
+      make("section", { className: "day" },
+        make("h3", {}, dayName(new Date(day))),
+        make("p", { className: "tally" }, tally(entries)),
+        make("ul", {}, ...entries.map(entryRow))
+      )
+    )
+  );
+}
 
-  selectDog() {
-    const selectedValue = this.dogSelector.value;
+function entryRow(entry) {
+  const type = TYPES[entry.type] || { label: entry.type, icon: "walk" };
+  const time = clock(new Date(entry.timestamp));
+  const words = make("span", { className: "what" }, type.label);
+  if (entry.note) words.append(make("span", { className: "note" }, entry.note));
+  const button = make("button", { type: "button", className: "entry" }, icon(type.icon), words, make("time", { dateTime: entry.timestamp }, time), icon("edit"));
+  button.dataset.kind = type.icon;
+  button.setAttribute("aria-label", `${type.label}, ${time}${entry.note ? `, ${entry.note}` : ""}. Edit`);
+  button.addEventListener("click", () => openEntry(entry.id));
+  return make("li", {}, button);
+}
 
-    if (selectedValue === "new") {
-      this.currentDogId = null;
-      this.clearDogForm();
-      this.deleteDogInfoBtn.style.display = "none";
+function tally(entries) {
+  const parts = Object.entries(TYPES)
+    .map(([key, type]) => [entries.filter((e) => e.type === key).length, type.many])
+    .filter(([n]) => n)
+    .map(([n, [one, many]]) => `${n} ${n === 1 ? one : many}`);
+  return parts.join(", ");
+}
+
+// Runs every second, and only touches what changes with time.
+function tick() {
+  renderSky();
+  checkAlerts();
+  const id = state.current;
+  const dog = state.dogs[id];
+  const timer = dog ? timerFor(id) : { status: "idle" };
+  const mood = moodFor(timer);
+  document.body.dataset.mood = mood;
+
+  if (!dog) {
+    setText("moodLine", "Hi there!");
+    drawCountdown([]);
+    setText("details", "Puppy Watch keeps track of when your puppy last went out, and tells you when it's time again.");
+  } else {
+    const last = lastPotty(id);
+    const ago = last ? `Last went ${agoText(Date.now() - Date.parse(last.timestamp))}.` : "";
+    setText("moodLine", {
+      idle: `${dog.name} is ready`,
+      asleep: timer.status === "paused" ? "Timer paused" : `${dog.name} is good for now`,
+      watching: `${dog.name} is doing fine`,
+      ready: `${dog.name} will need out soon`,
+      due: `${dog.name} needs to go out`,
+    }[mood]);
+    if (timer.status === "idle") {
+      drawCountdown([]);
+      setText("details", `${ago} Log a potty break to start the countdown.`.trim());
+    } else if (timer.status === "due") {
+      drawCountdown(-timer.left < MIN ? [["Now", ""]] : [...duration(-timer.left), ["", "late"]]);
+      setText("details", `Due at ${clock(new Date(timer.due))}. ${ago}`.trim());
+    } else if (timer.status === "paused") {
+      drawCountdown(timer.left > 0 ? duration(timer.left, true) : [["Now", ""]]);
+      setText("details", `The countdown picks up here when you resume. ${ago}`.trim());
     } else {
-      this.currentDogId = selectedValue;
-      localStorage.setItem("puppyWatch_currentDogId", this.currentDogId);
-      this.loadCurrentDogInfo();
-      this.deleteDogInfoBtn.style.display = "inline-block";
-      this.updateActivityList();
+      drawCountdown(duration(timer.left, true));
+      setText("details", `Next trip at ${clock(new Date(timer.due))}. ${ago}`.trim());
     }
+    setText("toggleBtn", { idle: "Start timer", paused: "Resume" }[timer.status] || "Pause");
+    $("toggleBtn").hidden = timer.status === "due";
+    $("snoozeBtn").hidden = timer.status !== "due";
   }
 
-  updateDogSelector() {
-    this.dogSelector.innerHTML = '<option value="new">+ Add New Dog</option>';
+  const progress = timer.progress || 0;
+  $("ball").style.setProperty("--p", progress);
+  $("track").setAttribute("aria-valuenow", Math.round(progress * 100));
+  $("track").setAttribute("aria-valuetext", $("countdown").textContent || "Not running");
+  // Eyes follow the ball in from the left, then down to the paws.
+  const watching = timer.status === "running";
+  $("pupils").style.transform = watching ? `translate(${-4 + progress * 2}px, ${1 + progress * 4}px)` : "";
 
-    Object.keys(this.dogs).forEach((dogId) => {
-      const dog = this.dogs[dogId];
-      const option = document.createElement("option");
-      option.value = dogId;
-      option.textContent = dog.name;
-      this.dogSelector.appendChild(option);
+  document.querySelectorAll(".dog-tab[data-dog]").forEach((tab) => {
+    if (state.dogs[tab.dataset.dog]) tab.classList.toggle("is-due", timerFor(tab.dataset.dog).status === "due");
+  });
+}
+
+function drawCountdown(parts) {
+  const key = parts.flat().join(" ").trim();
+  if ($("countdown").dataset.key === key) return;
+  $("countdown").dataset.key = key;
+  $("countdown").replaceChildren(...parts.flatMap(([n, unit], i) => [
+    ...(i ? [" "] : []),
+    ...(n ? [make("b", {}, n)] : []),
+    ...(unit ? [make("span", {}, n ? ` ${unit}` : unit)] : []),
+  ]));
+}
+
+/* ---------- Words for times ---------- */
+
+// Countdowns round up, so "1 min" never means "already late".
+function duration(ms, roundUp) {
+  if (roundUp && ms < MIN) return [[String(Math.max(1, Math.ceil(ms / 1000))), "sec"]];
+  const total = roundUp ? Math.ceil(ms / MIN) : Math.floor(ms / MIN);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  const parts = [];
+  if (h) parts.push([String(h), "hr"]);
+  if (m || !h) parts.push([String(m), "min"]);
+  return parts;
+}
+
+function agoText(ms) {
+  if (ms < MIN) return "just now";
+  const days = Math.floor(ms / (24 * HOUR));
+  if (days) return `${days} ${days === 1 ? "day" : "days"} ago`;
+  return `${duration(ms).flat().join(" ")} ago`;
+}
+
+const clock = (date) => date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+function dayName(date) {
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+}
+
+function toLocalInput(date) {
+  return new Date(date - date.getTimezoneOffset() * MIN).toISOString().slice(0, 16);
+}
+
+/* ---------- Alerts ---------- */
+
+const canNotify = "Notification" in window;
+const alertsOn = () => readText(KEYS.alerts) === "on" && canNotify && Notification.permission === "granted";
+
+function renderAlerts() {
+  $("alertsBtn").hidden = !canNotify || isFirstRun();
+  $("alertsBtn").setAttribute("aria-pressed", alertsOn());
+  setText("alertsLabel", alertsOn() ? "Alerts on" : "Turn on alerts");
+}
+
+async function toggleAlerts() {
+  if (alertsOn()) {
+    writeText(KEYS.alerts, "off");
+    toast("Alerts are off.");
+  } else if ((await Notification.requestPermission()) === "granted") {
+    writeText(KEYS.alerts, "on");
+    squeak();
+    toast("Alerts are on. Keep Puppy Watch open in a tab. Phones may hold an alert until you come back to it.");
+  } else {
+    toast("Notifications are blocked for this site. Allow them in your browser's site settings, then try again.");
+  }
+  renderAlerts();
+}
+
+function checkAlerts() {
+  for (const [id, dog] of Object.entries(state.dogs)) {
+    const timer = state.timers[id];
+    if (!timer || timer.alerted || timerFor(id).status !== "due") continue;
+    timer.alerted = true;
+    save();
+    $("announce").textContent = `${dog.name} needs to go out.`;
+    if (alertsOn()) {
+      squeak();
+      notify(dog, id);
+    }
+  }
+}
+
+async function notify(dog, id) {
+  const options = { body: "Time for a potty break.", icon: "icons/icon-192.png", tag: `potty-${id}` };
+  try {
+    // Android only allows notifications through the service worker.
+    const worker = await navigator.serviceWorker?.getRegistration();
+    if (worker) await worker.showNotification(`${dog.name} needs to go out`, options);
+    else new Notification(`${dog.name} needs to go out`, options);
+  } catch {
+    // The page itself still shows that it's time.
+  }
+}
+
+// A squeaky toy: two quick chirps, up then down.
+let audio;
+function squeak() {
+  try {
+    audio = audio || new AudioContext();
+    audio.resume();
+    [0, 0.22].forEach((delay) => {
+      const t = audio.currentTime + delay;
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = "triangle";
+      tone.frequency.setValueAtTime(900, t);
+      tone.frequency.exponentialRampToValueAtTime(1900, t + 0.07);
+      tone.frequency.exponentialRampToValueAtTime(1100, t + 0.17);
+      volume.gain.setValueAtTime(0.0001, t);
+      volume.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(t);
+      tone.stop(t + 0.2);
     });
-
-    // Set current selection
-    if (this.currentDogId && this.dogs[this.currentDogId]) {
-      this.dogSelector.value = this.currentDogId;
-      this.deleteDogInfoBtn.style.display = "inline-block";
-    } else {
-      this.dogSelector.value = "new";
-      this.deleteDogInfoBtn.style.display = "none";
-    }
-  }
-
-  loadCurrentDogInfo() {
-    if (this.currentDogId && this.dogs[this.currentDogId]) {
-      const dog = this.dogs[this.currentDogId];
-      this.dogNameInput.value = dog.name || "";
-      this.dogBreedInput.value = dog.breed || "";
-      this.dogAgeInput.value = dog.age || "";
-      this.lastPottyInput.value = dog.lastPotty || "";
-    }
-  }
-
-  clearDogForm() {
-    this.dogNameInput.value = "";
-    this.dogBreedInput.value = "";
-    this.dogAgeInput.value = "";
-    this.lastPottyInput.value = "";
-  }
-
-  logActivity(activityType) {
-    if (!this.currentDogId) {
-      this.showNotification("Please select or create a dog first", "warning");
-      return;
-    }
-
-    const activity = {
-      id: Date.now().toString(),
-      dogId: this.currentDogId,
-      dogName: this.dogs[this.currentDogId]?.name || "",
-      type: activityType,
-      timestamp: new Date().toISOString(),
-    };
-
-    const list = this.activitiesByDog[this.currentDogId] || [];
-    list.unshift(activity);
-    this.activitiesByDog[this.currentDogId] = list.slice(0, 50); // keep last 50 per dog
-
-    localStorage.setItem(
-      "puppyWatch_activitiesByDog",
-      JSON.stringify(this.activitiesByDog)
-    );
-    this.updateActivityList();
-
-    if (activityType === "Potty Break") {
-      this.resetTimer();
-      this.startTimer();
-    }
-
-    this.showNotification(
-      `${activityType} logged for ${activity.dogName}`,
-      "success"
-    );
-  }
-
-  updateActivityList() {
-    // Combine all activities across all dogs, newest first
-    const allActivities = Object.values(this.activitiesByDog || {})
-      .reduce((acc, list) => acc.concat(list), [])
-      .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-
-    // Meta: total count and most recent reset across any dog
-    const resetTimes = Object.values(this.lastResetByDog || {})
-      .filter(Boolean)
-      .map((t) => new Date(t).getTime());
-    const latestReset = resetTimes.length
-      ? new Date(Math.max(...resetTimes)).toLocaleString()
-      : "";
-    this.activityMetaElement.textContent = `${allActivities.length} activities${
-      latestReset ? ` — Last reset: ${latestReset}` : ""
-    }`;
-
-    if (allActivities.length === 0) {
-      this.activityListElement.innerHTML =
-        '<div class="no-activities">No activities logged yet</div>';
-      return;
-    }
-
-    this.activityListElement.innerHTML = allActivities
-      .map(
-        (activity) => `
-            <div class="activity-item" data-id="${activity.id}">
-                <div class="activity-info">
-                    <div class="activity-type">${activity.type} — ${
-          activity.dogName || "Unknown Dog"
-        }</div>
-                    <div class="activity-time">${new Date(
-                      activity.timestamp
-                    ).toLocaleString()}</div>
-                </div>
-                <div class="activity-actions">
-                  <button class="delete-activity" data-id="${
-                    activity.id
-                  }" data-dogid="${activity.dogId}">Remove</button>
-                </div>
-            </div>
-        `
-      )
-      .join("");
-
-    // Wire up delete buttons
-    this.activityListElement
-      .querySelectorAll(".delete-activity")
-      .forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-          const id = e.currentTarget.getAttribute("data-id");
-          const dogId = e.currentTarget.getAttribute("data-dogid");
-          this.deleteActivity(id, dogId);
-        });
-      });
-  }
-
-  deleteActivity(activityId, dogId) {
-    if (!dogId || !this.activitiesByDog[dogId]) return;
-    this.activitiesByDog[dogId] = this.activitiesByDog[dogId].filter(
-      (a) => a.id !== activityId
-    );
-    localStorage.setItem(
-      "puppyWatch_activitiesByDog",
-      JSON.stringify(this.activitiesByDog)
-    );
-    this.updateActivityList();
-  }
-
-  clearActivities() {
-    const dogId = this.currentDogId;
-    if (!dogId) return;
-    if (
-      confirm(
-        `Clear all activities for ${this.dogs[dogId]?.name || "this dog"}?`
-      )
-    ) {
-      this.activitiesByDog[dogId] = [];
-      this.lastResetByDog[dogId] = new Date().toISOString();
-      localStorage.setItem(
-        "puppyWatch_activitiesByDog",
-        JSON.stringify(this.activitiesByDog)
-      );
-      localStorage.setItem(
-        "puppyWatch_lastResetByDog",
-        JSON.stringify(this.lastResetByDog)
-      );
-      this.updateActivityList();
-      this.showNotification("Activities cleared", "success");
-    }
-  }
-
-  loadData() {
-    // Load dogs data
-    const savedDogs = localStorage.getItem("puppyWatch_dogs");
-    if (savedDogs) {
-      this.dogs = JSON.parse(savedDogs);
-    }
-
-    // Load current dog ID
-    const savedCurrentDogId = localStorage.getItem("puppyWatch_currentDogId");
-    if (savedCurrentDogId && this.dogs[savedCurrentDogId]) {
-      this.currentDogId = savedCurrentDogId;
-    } else if (Object.keys(this.dogs).length > 0) {
-      // If no current dog but dogs exist, select the first one
-      this.currentDogId = Object.keys(this.dogs)[0];
-      localStorage.setItem("puppyWatch_currentDogId", this.currentDogId);
-    }
-
-    // Load current dog info into form
-    this.loadCurrentDogInfo();
-
-    // Load activities per dog
-    const savedActivitiesByDog = localStorage.getItem(
-      "puppyWatch_activitiesByDog"
-    );
-    if (savedActivitiesByDog) {
-      this.activitiesByDog = JSON.parse(savedActivitiesByDog);
-    }
-    const savedLastResetByDog = localStorage.getItem(
-      "puppyWatch_lastResetByDog"
-    );
-    if (savedLastResetByDog) {
-      this.lastResetByDog = JSON.parse(savedLastResetByDog);
-    }
-    this.updateActivityList();
-
-    // Load timer duration
-    const savedTimerDuration = localStorage.getItem("puppyWatch_timerDuration");
-    if (savedTimerDuration) {
-      const minutes = parseInt(savedTimerDuration);
-      this.timerDuration = minutes * 60 * 1000;
-      this.timeLeft = this.timerDuration;
-    }
-  }
-
-  showNotification(message, type = "info") {
-    // Create notification element
-    const notification = document.createElement("div");
-    notification.className = `notification notification-${type}`;
-    notification.textContent = message;
-    notification.style.cssText = `
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            background: ${
-              type === "success"
-                ? "#48bb78"
-                : type === "warning"
-                ? "#ed8936"
-                : "#4299e1"
-            };
-            color: white;
-            padding: 15px 20px;
-            border-radius: 10px;
-            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
-            z-index: 1000;
-            transform: translateX(100%);
-            transition: transform 0.3s ease;
-        `;
-
-    document.body.appendChild(notification);
-
-    // Animate in
-    setTimeout(() => {
-      notification.style.transform = "translateX(0)";
-    }, 100);
-
-    // Remove after 3 seconds
-    setTimeout(() => {
-      notification.style.transform = "translateX(100%)";
-      setTimeout(() => {
-        document.body.removeChild(notification);
-      }, 300);
-    }, 3000);
-  }
-
-  openMenu() {
-    this.hamburgerMenu.classList.add("active");
-    this.hamburgerBtn.classList.add("active");
-    document.body.style.overflow = "hidden"; // Prevent background scrolling
-  }
-
-  closeMenu() {
-    this.hamburgerMenu.classList.remove("active");
-    this.hamburgerBtn.classList.remove("active");
-    document.body.style.overflow = ""; // Restore scrolling
-  }
-
-  changeTimerDuration() {
-    const selectedMinutes = parseInt(this.timerDurationSelect.value);
-    const newDuration = selectedMinutes * 60 * 1000; // Convert to milliseconds
-
-    // Only change if timer is not running
-    if (!this.isRunning) {
-      this.timerDuration = newDuration;
-      this.timeLeft = newDuration;
-      this.updateTimerDisplay();
-      this.updateTimerSetting();
-
-      // Save to localStorage
-      localStorage.setItem(
-        "puppyWatch_timerDuration",
-        selectedMinutes.toString()
-      );
-
-      this.showNotification(
-        `Timer duration changed to ${this.getDurationText(selectedMinutes)}`,
-        "success"
-      );
-
-      // Close settings panel after successful change
-      this.hideTimerSettings();
-    } else {
-      // If timer is running, show warning and revert selection
-      this.showNotification(
-        "Cannot change timer duration while timer is running. Please pause or reset first.",
-        "warning"
-      );
-      this.updateTimerSetting(); // Revert the selection
-    }
-  }
-
-  updateTimerSetting() {
-    const currentMinutes = Math.floor(this.timerDuration / (60 * 1000));
-    this.currentTimerSetting.textContent = this.getDurationText(currentMinutes);
-
-    // Update the select element to match current setting
-    this.timerDurationSelect.value = currentMinutes.toString();
-  }
-
-  getDurationText(minutes) {
-    if (minutes === 30) return "30 minutes";
-    if (minutes === 45) return "45 minutes";
-    if (minutes === 60) return "1 hour";
-    if (minutes === 90) return "1.5 hours";
-    if (minutes === 120) return "2 hours";
-    return `${minutes} minutes`;
-  }
-
-  toggleTimerSettings() {
-    this.timerSettingsPanel.classList.toggle("active");
-  }
-
-  hideTimerSettings() {
-    this.timerSettingsPanel.classList.remove("active");
-  }
-
-  updateJumpingDogPosition(progress) {
-    if (this.jumpingDogElement) {
-      // Calculate position based on progress (0-100%)
-      const maxPosition = 100 - 20; // Account for dog emoji width
-      const position = Math.min(progress, maxPosition);
-      this.jumpingDogElement.style.left = `${position}%`;
-
-      // Add extra bounce when timer is running
-      if (this.isRunning) {
-        this.jumpingDogElement.style.animation = "jump 0.8s infinite alternate";
-      } else {
-        this.jumpingDogElement.style.animation = "none";
-      }
-    }
+  } catch {
+    // No sound available.
   }
 }
 
-// Request notification permission
-if ("Notification" in window) {
-  Notification.requestPermission();
+/* ---------- Reactions ---------- */
+
+let cheerTimer;
+let bubbleTimer;
+let petCount = 0;
+
+function cheer() {
+  clearTimeout(cheerTimer);
+  $("petBtn").classList.remove("is-happy");
+  void $("petBtn").offsetWidth; // restart the animation
+  $("petBtn").classList.add("is-happy");
+  cheerTimer = setTimeout(() => $("petBtn").classList.remove("is-happy"), 1600);
 }
 
-// Initialize the application
-document.addEventListener("DOMContentLoaded", () => {
-  new PuppyWatch();
-});
+function pet() {
+  cheer();
+  $("bubble").textContent = PET_LINES[petCount++ % PET_LINES.length];
+  $("bubble").classList.add("show");
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => $("bubble").classList.remove("show"), 1600);
+}
 
-// Add some helpful keyboard shortcuts
-document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey) {
-    switch (e.key) {
-      case " ": // Spacebar
-        e.preventDefault();
-        const startBtn = document.getElementById("startTimer");
-        const pauseBtn = document.getElementById("pauseTimer");
-        if (startBtn.style.display !== "none") {
-          startBtn.click();
-        } else {
-          pauseBtn.click();
-        }
-        break;
-      case "r":
-      case "R":
-        e.preventDefault();
-        document.getElementById("resetTimer").click();
-        break;
-      case "p":
-      case "P":
-        e.preventDefault();
-        document.getElementById("logPotty").click();
-        break;
-    }
-  }
+let toastTimer;
 
-  // Escape key to close menu
-  if (e.key === "Escape") {
-    const hamburgerMenu = document.getElementById("hamburgerMenu");
-    if (hamburgerMenu.classList.contains("active")) {
-      hamburgerMenu.classList.remove("active");
-      document.getElementById("hamburgerBtn").classList.remove("active");
-      document.body.style.overflow = "";
-    }
-  }
+function toast(message, actions = []) {
+  $("toastText").textContent = message;
+  $("toastActions").replaceChildren(
+    ...actions.map(([label, run]) => {
+      const button = make("button", { type: "button" }, label);
+      button.addEventListener("click", () => { hideToast(); run(); });
+      return button;
+    })
+  );
+  $("toast").hidden = false;
+  startToastTimer();
+}
 
-  // H key to open help menu
-  if (e.key === "h" || e.key === "H") {
-    const hamburgerMenu = document.getElementById("hamburgerMenu");
-    if (!hamburgerMenu.classList.contains("active")) {
-      hamburgerMenu.classList.add("active");
-      document.getElementById("hamburgerBtn").classList.add("active");
-      document.body.style.overflow = "hidden";
+function startToastTimer() {
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    // Don't take the buttons away while someone is using them.
+    if ($("toast").matches(":hover, :focus-within")) startToastTimer();
+    else hideToast();
+  }, 8000);
+}
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  $("toast").hidden = true;
+}
+
+/* ---------- Start up ---------- */
+
+const shortcutsOn = () => readText(KEYS.shortcuts) !== "off";
+
+function onKey(event) {
+  if (!shortcutsOn() || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (isFirstRun() || document.querySelector("dialog[open]") || event.target.closest("input, select, textarea")) return;
+  const match = Object.entries(TYPES).find(([, type]) => type.key === event.key.toLowerCase());
+  if (match) logActivity(match[0]);
+}
+
+function buildOptions() {
+  $("intervalSelect").append(...INTERVALS.map((m) => new Option(duration(m * MIN).flat().join(" "), m)));
+  $("entryType").append(...Object.entries(TYPES).map(([key, type]) => new Option(type.label, key)));
+  $("swatches").append(...Object.entries(COATS).map(([value, label]) => {
+    const swatch = make("span", { className: "swatch" });
+    swatch.dataset.coat = value;
+    return make("label", { title: label }, make("input", { type: "radio", name: "coat", value }), swatch, make("span", { className: "sr" }, label));
+  }));
+}
+
+function init() {
+  buildOptions();
+  load();
+  render();
+
+  document.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => logActivity(b.dataset.log)));
+  $("toggleBtn").addEventListener("click", togglePause);
+  $("snoozeBtn").addEventListener("click", snooze);
+  $("alertsBtn").addEventListener("click", toggleAlerts);
+  $("petBtn").addEventListener("click", pet);
+  $("intervalSelect").addEventListener("change", (e) => {
+    state.dogs[state.current].interval = Number(e.target.value);
+    const timer = state.timers[state.current];
+    if (timer) {
+      delete timer.snoozedTo;
+      timer.alerted = false;
     }
+    save();
+    tick();
+  });
+
+  $("dogForm").addEventListener("submit", saveDog);
+  $("dogForm").addEventListener("input", () => renderDogLook({
+    name: $("dogName").value.trim(),
+    coat: document.querySelector("[name=coat]:checked").value,
+    ears: document.querySelector("[name=ears]:checked").value,
+  }));
+  $("dogCancel").addEventListener("click", closeDogForm);
+  $("dogDelete").addEventListener("click", deleteDog);
+  $("dogDialog").addEventListener("close", () => renderDogLook());
+
+  $("entryForm").addEventListener("submit", saveEntry);
+  $("entryCancel").addEventListener("click", () => $("entryDialog").close());
+  $("entryDelete").addEventListener("click", deleteEntry);
+
+  $("keysToggle").checked = shortcutsOn();
+  $("keysHelp").hidden = !shortcutsOn();
+  $("keysToggle").addEventListener("change", (e) => {
+    writeText(KEYS.shortcuts, e.target.checked ? "on" : "off");
+    $("keysHelp").hidden = !e.target.checked;
+  });
+  document.addEventListener("keydown", onKey);
+  prefersDark.addEventListener("change", renderSky);
+
+  setInterval(tick, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+  // Keep two open tabs in agreement.
+  window.addEventListener("storage", (e) => {
+    if (e.key === null || Object.values(KEYS).includes(e.key)) { load(); render(); }
+  });
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
   }
-});
+}
+
+init();

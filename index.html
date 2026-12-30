@@ -1,239 +1,216 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
-    />
-    <title>Puppy Watch</title>
-    <meta name="theme-color" content="#6b63e8" />
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="styles.css" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-  </head>
-  <body>
-    <!-- Hamburger Menu -->
-    <div class="hamburger-menu" id="hamburgerMenu">
-      <div class="menu-overlay" id="menuOverlay"></div>
-      <div class="menu-content">
-        <div class="menu-header">
-          <h3>🐕 Puppy Watch</h3>
-          <button class="close-menu" id="closeMenu">×</button>
-        </div>
-        <div class="menu-section">
-          <h4>Keyboard Shortcuts</h4>
-          <div class="shortcut-item">
-            <span class="shortcut-key">Ctrl/Cmd + Space</span>
-            <span class="shortcut-desc">Start/Pause timer</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="shortcut-key">Ctrl/Cmd + R</span>
-            <span class="shortcut-desc">Reset timer</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="shortcut-key">Ctrl/Cmd + P</span>
-            <span class="shortcut-desc">Log potty break</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="shortcut-key">H</span>
-            <span class="shortcut-desc">Open this menu</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="shortcut-key">Esc</span>
-            <span class="shortcut-desc">Close menu</span>
-          </div>
-        </div>
-        <div class="menu-section">
-          <h4>Features</h4>
-          <ul class="feature-list">
-            <li>⏰ 1-hour potty timer</li>
-            <li>📝 Dog information tracking</li>
-            <li>📊 Activity logging</li>
-            <li>🔔 Desktop notifications</li>
-            <li>💾 Local data storage</li>
-          </ul>
-        </div>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <title>Puppy Watch</title>
+  <meta name="description" content="A potty timer and activity log for new puppy owners. No account, and it works offline.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" id="themeColor" content="#a9cbff">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/bagel-fat-one.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="zones.js" defer></script>
+  <script src="script.js" defer></script>
+</head>
+<body data-mood="idle" data-sky="day" data-first-run="true">
 
-        <div class="menu-section">
-          <h4>Tips</h4>
-          <ul class="tips-list">
-            <li>Allow notifications for timer alerts</li>
-            <li>Log potty breaks to auto-restart timer</li>
-            <li>Data is saved locally in your browser</li>
-            <li>Works offline after initial load</li>
-          </ul>
-        </div>
-      </div>
-    </div>
+  <!-- Icons, referenced below and from script.js -->
+  <svg width="0" height="0" class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-potty" viewBox="0 0 32 32">
+      <path d="M12 6a4 4 0 0 1 8 0h1.5a1.5 1.5 0 0 1 0 3h-11a1.5 1.5 0 0 1 0-3H12Z"/>
+      <path d="M10.5 11h11v3H24a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2.500v5H23a2 2 0 0 1 0 4H9a2 2 0 0 1 0-4h1.500v-5H8a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2h2.500v-3Zm5.500 3.500a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" fill-rule="evenodd"/>
+    </symbol>
+    <symbol id="i-walk" viewBox="0 0 32 32">
+      <ellipse cx="7" cy="15" rx="3" ry="4"/><ellipse cx="13" cy="8.500" rx="3" ry="4.200"/><ellipse cx="20" cy="8.500" rx="3" ry="4.200"/><ellipse cx="26" cy="15" rx="3" ry="4"/>
+      <path d="M16.500 15c4 0 7.500 4.500 7.500 8 0 2.800-2 4-4 4-1.500 0-2.200-.7-3.500-.7S14.500 27 13 27c-2 0-4-1.200-4-4 0-3.500 3.500-8 7.500-8Z"/>
+    </symbol>
+    <symbol id="i-meal" viewBox="0 0 32 32">
+      <path d="M9 12a3 3 0 0 1 3-4 4 4 0 0 1 7-1 3.500 3.500 0 0 1 4 5Z"/>
+      <path d="M6 14h20l3 10a2 2 0 0 1-2 2.500H5A2 2 0 0 1 3 24Z"/>
+    </symbol>
+    <symbol id="i-treat" viewBox="0 0 32 32">
+      <path d="M10 13.500 18.500 5a4 4 0 1 1 6.500 2.500 4 4 0 1 1 2 6.500h-4L13.500 22.500 14 27a4 4 0 1 1-7-2 4 4 0 1 1 .5-7H10Z" transform="translate(-1 1)"/>
+    </symbol>
+    <symbol id="i-accident" viewBox="0 0 32 32">
+      <path d="M16 3c3 4 5 6.500 5 9.500a5 5 0 0 1-10 0C11 9.500 13 7 16 3Z"/>
+      <path d="M5 24c0-2.500 3-3 5-3.500s3-1.500 6-1.500 4 1.500 7 2 5 1.300 5 3.500-3 2.500-5 3-4 1.500-7 1.500-4-1-6.500-1.500S5 26.500 5 24Z"/>
+    </symbol>
+    <symbol id="i-edit" viewBox="0 0 32 32"><path d="m20 6 6 6-14 14-7 1 1-7Zm2-2 1.500-1.500a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3L28 10Z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 32 32"><path d="M16 3a2 2 0 0 1 2 2c4 1 6.500 4.500 6.500 9v5l2.500 4H5l2.500-4v-5c0-4.500 2.500-8 6.500-9a2 2 0 0 1 2-2Zm-4 22h8a4 4 0 0 1-8 0Z"/></symbol>
+  </svg>
 
-    <div class="container">
-      <header>
-        <div class="header-content">
-          <div class="header-text">
-            <h1>🐕 Puppy Watch</h1>
-            <p>Keep track of your furry friend's schedule</p>
-          </div>
-          <button class="hamburger-btn" id="hamburgerBtn">
-            <span></span>
-            <span></span>
-            <span></span>
-          </button>
-        </div>
+  <main class="app">
+    <section class="yard" aria-label="Potty timer">
+      <header class="top">
+        <h1 class="wordmark">Puppy Watch</h1>
+        <button class="bell" id="alertsBtn" type="button" aria-pressed="false">
+          <svg aria-hidden="true"><use href="#i-bell"/></svg><span id="alertsLabel">Turn on alerts</span>
+        </button>
+        <nav class="dogs" id="dogs" aria-label="Your dogs"></nav>
       </header>
 
-      <main>
-        <!-- Timer Section -->
-        <section class="timer-section">
-          <div class="timer-card">
-            <div class="timer-header">
-              <h2>Potty Timer</h2>
-              <button
-                class="settings-btn"
-                id="timerSettingsBtn"
-                title="Timer Settings"
-              >
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                >
-                  <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
-                  <path
-                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1 1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <!-- Timer Settings Panel -->
-            <div class="timer-settings-panel" id="timerSettingsPanel">
-              <div class="settings-header">
-                <h3>Timer Settings</h3>
-                <button class="close-settings" id="closeTimerSettings">
-                  ×
-                </button>
-              </div>
-              <div class="timer-setting">
-                <label for="timerDuration">Timer Duration:</label>
-                <select id="timerDuration" class="timer-select">
-                  <option value="30">30 minutes</option>
-                  <option value="45">45 minutes</option>
-                  <option value="60" selected>1 hour</option>
-                  <option value="90">1.5 hours</option>
-                  <option value="120">2 hours</option>
-                </select>
-              </div>
-              <div class="timer-info">
-                <p>
-                  Current setting: <span id="currentTimerSetting">1 hour</span>
-                </p>
-              </div>
-            </div>
-
-            <div class="timer-display">
-              <div class="time-left" id="timeLeft">01:00:00</div>
-              <div class="timer-status" id="timerStatus">Ready to start</div>
-            </div>
-            <div class="timer-controls">
-              <button class="btn btn-primary" id="startTimer">
-                Start Timer
-              </button>
-              <button class="btn btn-secondary" id="resetTimer">Reset</button>
-              <button
-                class="btn btn-warning"
-                id="pauseTimer"
-                style="display: none"
-              >
-                Pause
-              </button>
-            </div>
-            <div class="progress-bar">
-              <div class="progress-fill" id="progressFill"></div>
-              <div class="jumping-dog" id="jumpingDog">🐕</div>
-            </div>
+      <div class="scene">
+        <div class="clock">
+          <h2 class="mood-line" id="moodLine">Hi there!</h2>
+          <p class="countdown" id="countdown"></p>
+          <p class="details" id="details"></p>
+          <div class="controls" id="controls">
+            <button class="pill" id="toggleBtn" type="button">Pause</button>
+            <button class="pill" id="snoozeBtn" type="button" hidden>Snooze 10 min</button>
+            <label class="pill pill-select"><span>Every</span>
+              <select id="intervalSelect"></select>
+            </label>
           </div>
-        </section>
+        </div>
 
-        <!-- Dog Information Section -->
-        <section class="dog-info-section">
-          <div class="dog-info-card">
-            <div class="dog-header">
-              <h2>Dog Information</h2>
-            </div>
-            <div class="dog-form">
-              <div class="form-group">
-                <label for="dogName">Dog's Name:</label>
-                <input
-                  type="text"
-                  id="dogName"
-                  placeholder="Enter dog's name"
-                />
-              </div>
-              <div class="form-group">
-                <label for="dogBreed">Breed:</label>
-                <input type="text" id="dogBreed" placeholder="Enter breed" />
-              </div>
-              <div class="form-group">
-                <label for="dogAge">Age (months):</label>
-                <input type="number" id="dogAge" placeholder="Enter age" />
-              </div>
-              <div class="form-group">
-                <label for="lastPotty">Last Potty Time:</label>
-                <input type="datetime-local" id="lastPotty" />
-              </div>
-              <div class="dog-actions">
-                <button class="btn btn-success" id="saveDogInfo">
-                  Save Information
-                </button>
-                <button
-                  class="btn btn-danger"
-                  id="deleteDogInfo"
-                  style="display: none"
-                >
-                  Delete Dog
-                </button>
-              </div>
-              <div class="dog-selector">
-                <label for="dogSelector">Select Dog:</label>
-                <select id="dogSelector" class="dog-select">
-                  <option value="new">+ Add New Dog</option>
-                </select>
-              </div>
-            </div>
+        <div class="heavens" aria-hidden="true">
+          <div class="stars"></div>
+          <div class="sun"></div>
+          <div class="moon"></div>
+          <svg class="cloud cloud-a" viewBox="0 0 120 50"><path d="M22 48a18 18 0 0 1-2-36 26 26 0 0 1 48-4 20 20 0 0 1 28 12 14 14 0 0 1 2 28Z"/></svg>
+          <svg class="cloud cloud-b" viewBox="0 0 120 50"><path d="M22 48a18 18 0 0 1-2-36 26 26 0 0 1 48-4 20 20 0 0 1 28 12 14 14 0 0 1 2 28Z"/></svg>
+        </div>
+        <div class="fence" aria-hidden="true"></div>
+        <div class="ground">
+          <div class="track" id="track" role="progressbar" aria-label="Time until next potty break" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <svg class="ball" id="ball" viewBox="0 0 40 40" aria-hidden="true">
+              <circle cx="20" cy="20" r="19"/><path d="M6 7c7 7 7 19 0 26M34 7c-7 7-7 19 0 26"/>
+            </svg>
           </div>
-        </section>
+          <button class="dog-btn" id="petBtn" type="button" aria-label="Pet the dog">
+            <span class="bubble" id="bubble" aria-hidden="true"></span>
+            <svg class="dog" viewBox="0 0 240 280" aria-hidden="true">
+              <g class="zzz"><path d="M206 34h16l-16 18h16"/><path d="M206 34h16l-16 18h16"/><path d="M206 34h16l-16 18h16"/></g>
+              <g class="dog-all">
+                <path class="tail coat-d" d="M172 236c26 2 40-14 40-36 0-8 10-8 11 0 3 32-18 54-50 52Z"/>
+                <!-- body: everything in .torso breathes, the legs stay planted -->
+                <g class="torso">
+                <path class="coat" d="M72 150c-14 26-30 58-30 88 0 24 12 32 34 32h88c22 0 34-8 34-32 0-30-16-62-30-88Z"/>
+                <g class="stripes"><path d="M58 196q14 2 20 14M50 222q14 0 20 12M182 196q-14 2-20 14M190 222q-14 0-20 12"/></g>
+                </g>
+                <path class="coat-d" d="M48 252c0-22 12-34 26-34s22 12 22 30v22H66c-12 0-18-6-18-18ZM192 252c0-22-12-34-26-34s-22 12-22 30v22h30c12 0 18-6 18-18Z"/>
+                <path class="coat" d="M86 200h30v58H84ZM154 200h-30v58h32Z"/>
+                <path class="coat" d="M112 196h16v60h-16Z"/>
+                <path class="coat-d" d="M118 222h4v36h-4Z"/>
+                <path class="white" d="M120 150c-22 0-33 8-31 22 2 18 15 40 31 40s29-22 31-40c2-14-9-22-31-22Z"/>
+                <path class="white" d="M80 262c0-10 8-16 19-16s18 6 18 16-6 11-18 11-19-1-19-11ZM160 262c0-10-8-16-19-16s-18 6-18 16 6 11 18 11 19-1 19-11Z"/>
+                <path class="toe" d="M93 264v8M104 264v8M136 264v8M147 264v8"/>
+                <g class="chest">
+                <!-- collar -->
+                <path class="collar" d="M74 150c20 16 72 16 92 0l3 13c-24 18-74 18-98 0Z"/>
+                <circle class="tag" cx="120" cy="178" r="13"/>
+                <text class="tag-letter" id="tagLetter" x="120" y="184" text-anchor="middle"></text>
+                <!-- head -->
+                <g class="head"><g class="tilt">
+                  <g class="ears ears-pointy"><g class="ear-l"><path class="coat-d" d="M60 62 54 4c0-5 5-7 9-3l38 36Z"/><path class="ear-in" d="M67 48 63 17l22 21Z"/></g><g class="ear-r"><path class="coat-d" d="M180 62l6-58c0-5-5-7-9-3l-38 36Z"/><path class="ear-in" d="M173 48l4-31-22 21Z"/></g></g>
+                  <path class="coat" d="M120 22c-40 0-62 18-64 52-2 24 0 46 14 64 12 14 30 18 50 18s38-4 50-18c14-18 16-40 14-64-2-34-24-52-64-52Z"/>
+                  <g class="stripes"><path d="M80 34q4 12 0 20M96 28q2 8-1 14M160 34q-4 12 0 20M144 28q-2 8 1 14M60 84q8 2 10 8M180 84q-8 2-10 8"/></g>
+                  <path class="white" d="M120 23c-7 0-9 4-8 12l3 52h10l3-52c1-8-1-12-8-12Z"/>
+                  <g class="ears ears-floppy"><path class="coat-d ear-l" d="M84 30C66 20 44 28 36 48c-7 18-6 36 2 46 5 6 12 3 15-4 7-18 16-34 31-44 7-5 7-12 0-16Z"/><path class="coat-d ear-r" d="M156 30c18-10 40-2 48 18 7 18 6 36-2 46-5 6-12 3-15-4-7-18-16-34-31-44-7-5-7-12 0-16Z"/></g>
+                  <!-- eyes -->
+                  <g class="eyes-open"><g class="blink"><ellipse class="eye" cx="91" cy="80" rx="13" ry="14"/><ellipse class="eye" cx="149" cy="80" rx="13" ry="14"/>
+                    <g class="look"><g class="pupils" id="pupils"><circle cx="91" cy="81" r="8.500"/><circle cx="149" cy="81" r="8.500"/><circle class="glint" cx="94" cy="77" r="2.700"/><circle class="glint" cx="152" cy="77" r="2.700"/></g></g></g></g>
+                  <path class="eyes-shut" d="M78 82q13 10 26 0M136 82q13 10 26 0"/>
+                  <path class="brows" d="M78 60q10-9 22-3M162 60q-10-9-22-3"/>
+                  <!-- muzzle -->
+                  <path class="tongue" d="M108 130h24v18c0 16-24 16-24 0Z"/>
+                  <path class="mask" d="M120 90c-14 0-20 4-26 12-10 8-18 16-18 28 0 13 10 19 22 19 10 0 17-4 22-11 5 7 12 11 22 11 12 0 22-6 22-19 0-12-8-20-18-28-6-8-12-12-26-12Z"/>
+                  <path class="nose" d="M120 94c-11 0-16 4-16 9 0 6 9 12 16 12s16-6 16-12c0-5-5-9-16-9Z"/>
+                  <path class="lip" d="M120 115v22"/>
+                  <g class="leash"><path d="M92 141C70 190 60 214 92 226s72-14 58-84"/><path class="leash-clip" d="M86 138h68"/></g>
+                </g></g>
+                </g>
+              </g>
+            </svg>
+          </button>
+        </div>
+      </div>
 
-        <!-- Activity Log Section -->
-        <section class="activity-section">
-          <div class="activity-card">
-            <h2>Activity Log</h2>
-            <div class="activity-controls">
-              <button class="btn btn-info" id="logPotty">
-                Log Potty Break
-              </button>
-              <button class="btn btn-info" id="logWalk">Log Walk</button>
-              <button class="btn btn-info" id="logFeeding">Log Feeding</button>
-              <button class="btn btn-info" id="logTreat">Log Treat</button>
-              <button class="btn btn-secondary" id="clearActivities">
-                Clear Activities
-              </button>
-            </div>
-            <div class="activity-meta" id="activityMeta"></div>
-            <div class="activity-list" id="activityList">
-              <div class="no-activities">No activities logged yet</div>
-            </div>
-          </div>
-        </section>
-      </main>
-    </div>
+      <div class="actions" id="actions" role="group" aria-label="Log an activity">
+        <button class="act act-main" type="button" data-log="Potty Break"><svg aria-hidden="true"><use href="#i-potty"/></svg>Log potty break</button>
+        <button class="act" type="button" data-log="Walk"><svg aria-hidden="true"><use href="#i-walk"/></svg>Walk</button>
+        <button class="act" type="button" data-log="Feeding"><svg aria-hidden="true"><use href="#i-meal"/></svg>Meal</button>
+        <button class="act" type="button" data-log="Treat"><svg aria-hidden="true"><use href="#i-treat"/></svg>Treat</button>
+        <button class="act" type="button" data-log="Accident"><svg aria-hidden="true"><use href="#i-accident"/></svg>Accident</button>
+      </div>
+    </section>
 
-    <script src="script.js"></script>
-  </body>
+    <section class="panel" aria-labelledby="panelTitle">
+      <h2 id="panelTitle">Log</h2>
+      <div id="formHost"></div>
+      <div id="log"></div>
+      <footer class="foot" id="foot">
+        <p>Everything stays in this browser. No account, no tracking.</p>
+        <div class="keys">
+          <label><input type="checkbox" id="keysToggle"> Keyboard shortcuts</label>
+          <p id="keysHelp"><kbd>P</kbd> potty <kbd>W</kbd> walk <kbd>M</kbd> meal <kbd>T</kbd> treat <kbd>A</kbd> accident</p>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <!-- One form for adding and editing. script.js moves it into the page on first run. -->
+  <dialog id="dogDialog" aria-labelledby="dogFormTitle">
+    <form id="dogForm" class="form" novalidate>
+      <h2 id="dogFormTitle">Add a dog</h2>
+      <div class="field">
+        <label for="dogName">Name</label>
+        <input id="dogName" type="text" maxlength="24" autocomplete="off" required aria-describedby="nameError">
+        <p class="error" id="nameError" role="alert"></p>
+      </div>
+      <fieldset class="field">
+        <legend>Coat</legend>
+        <div class="swatches" id="swatches"></div>
+      </fieldset>
+      <fieldset class="field">
+        <legend>Ears</legend>
+        <div class="choices">
+          <label><input type="radio" name="ears" value="floppy" checked><span>Floppy</span></label>
+          <label><input type="radio" name="ears" value="pointy"><span>Pointy</span></label>
+        </div>
+      </fieldset>
+      <div class="field" id="lastWentField">
+        <label for="lastWent">Last potty break</label>
+        <select id="lastWent">
+          <option value="0">Just now</option>
+          <option value="15">15 minutes ago</option>
+          <option value="30">30 minutes ago</option>
+          <option value="60">An hour ago</option>
+          <option value="" selected>Not sure</option>
+        </select>
+      </div>
+      <div class="pair" id="extraFields">
+        <div class="field"><label for="dogBreed">Breed <span>(optional)</span></label><input id="dogBreed" type="text" maxlength="40" autocomplete="off"></div>
+        <div class="field"><label for="dogAge">Age in months <span>(optional)</span></label><input id="dogAge" type="number" min="0" max="300" inputmode="numeric"></div>
+      </div>
+      <div class="form-row">
+        <button class="btn btn-go" type="submit" id="dogSubmit">Add dog</button>
+        <button class="btn" type="button" id="dogCancel">Cancel</button>
+        <button class="btn btn-danger" type="button" id="dogDelete">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="entryDialog" aria-labelledby="entryTitle">
+    <form id="entryForm" class="form" novalidate>
+      <h2 id="entryTitle">Edit entry</h2>
+      <div class="field"><label for="entryType">What happened</label><select id="entryType"></select></div>
+      <div class="field"><label for="entryTime">When</label><input id="entryTime" type="datetime-local" required aria-describedby="timeError"><p class="error" id="timeError" role="alert"></p></div>
+      <div class="field"><label for="entryNote">Note <span>(optional)</span></label><input id="entryNote" type="text" maxlength="140" autocomplete="off"></div>
+      <div class="form-row">
+        <button class="btn btn-go" type="submit">Save</button>
+        <button class="btn" type="button" id="entryCancel">Cancel</button>
+        <button class="btn btn-danger" type="button" id="entryDelete">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" hidden><p id="toastText" role="status"></p><div id="toastActions"></div></div>
+  <p class="sr" id="announce" role="alert"></p>
+  <noscript><p class="noscript">Puppy Watch needs JavaScript to run the timer.</p></noscript>
+</body>
 </html>
